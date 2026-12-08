@@ -37,7 +37,15 @@ router.route('/:id')
     if (!row) throw notFound(id);
     res.json(items.toItem(row));
   })
-  .all(allow('GET', 'PATCH'));
+  // Видалити річ разом із файлом фото
+  .delete(async (req, res) => {
+    const id = idFromPath(req.params.id);
+    const row = await items.remove(id);
+    if (!row) throw notFound(id);
+    await deletePhoto(row.photo_filename, req.app.locals.photoDir);
+    res.sendStatus(204);
+  })
+  .all(allow('GET', 'PATCH', 'DELETE'));
 
 // ── /inventory/:id/photo — фото речі ──
 router.route('/:id/photo')
