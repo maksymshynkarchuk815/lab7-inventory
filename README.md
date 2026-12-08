@@ -4,6 +4,60 @@
 зміна, заміна фото, видалення і пошук. Express.js 5 + PostgreSQL 17 у Docker,
 фото зберігаються файлами в томі `photos`.
 
+## Запуск з нуля
+
+Потрібен лише [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+1. Клонувати репозиторій і перейти в теку:
+   ```
+   git clone <адреса репозиторію>
+   cd lab7-inventory
+   ```
+2. Створити `.env` з `.env.sample` і задати свій пароль у `DB_PASSWORD`:
+   ```
+   copy .env.sample .env          (Windows)
+   cp .env.sample .env            (Linux / macOS)
+   ```
+3. Запустити сервер і базу:
+   ```
+   docker compose up --build
+   ```
+4. Відкрити:
+   - форма реєстрації: http://localhost:8080/RegisterForm.html
+   - форма пошуку: http://localhost:8080/SearchForm.html
+   - документація Swagger UI: http://localhost:8080/docs
+
+Зупинка: `docker compose down` (речі й фото зберігаються в томах `db-data` і `photos`).
+Повне очищення: `docker compose down --volumes`.
+
+Після зміни залежностей у `package.json`: `docker compose up --build --renew-anon-volumes`
+(інакше лишиться старий том `node_modules`).
+
+### Аргументи командного рядка
+
+| Параметр | Опис |
+|---|---|
+| `-h, --host <address>` | адреса сервера (у контейнері `0.0.0.0`) |
+| `-p, --port <number>` | порт сервера |
+| `-c, --cache <path>` | директорія для файлів фото (створюється, якщо її немає) |
+
+Усі три обов'язкові. У контейнері їх передає `compose.yaml` зі значень `.env`
+(`SERVER_HOST`, `SERVER_PORT`, `PHOTO_DIR`).
+
+## Розробка
+
+- **Автоматичний перезапуск**: сервер у контейнері працює через `nodemon`; зміна будь-якого
+  `.js`, `.json`, `.yaml` чи `.html` файлу на диску перезапускає його без перезбирання образу.
+- **Відлагодження**: інспектор Node.js слухає порт `9229` (лише `127.0.0.1`). У Chrome відкрити
+  `chrome://inspect` → *Configure…* → додати `localhost:9229` → *inspect*.
+- **Postman**: імпортувати `collection.json`. У *Settings → General → Working directory*
+  вказати теку `postman` цього репозиторію (звідти беруться файли для завантаження).
+  Для перевірки коду 413 створити файл більше за 5 МБ:
+  ```
+  fsutil file createnew postman\too-big.bin 6000000      (Windows)
+  head -c 6000000 /dev/zero > postman/too-big.bin         (Linux / macOS)
+  ```
+
 ## Таблиця API
 
 Ресурс — **річ** (`/inventory/{id}`); **фото** — її підресурс (`/inventory/{id}/photo`).
@@ -49,3 +103,22 @@
 Фото приймаються у форматах JPEG, PNG, GIF і WebP; тип визначається за першими байтами файлу,
 а не за розширенням чи `Content-Type` від клієнта. Після заміни або видалення речі старий
 файл фото видаляється з диска.
+
+## Структура
+
+```
+server.js            аргументи commander, middleware, Swagger UI, обробка помилок, запуск
+db.js                підключення до PostgreSQL (pg-promise)
+routes/forms.js      форми, POST /register, GET /search
+routes/inventory.js  /inventory, /inventory/{id}, /inventory/{id}/photo
+lib/items.js         запити до таблиці inventory
+lib/photos.js        multer, перевірка зображення, збереження й видалення файлів
+lib/validation.js    перевірка ID, назви, опису, тіла PATCH, Content-Type
+lib/errors.js        ApiError і відповідь 405 з Allow
+lib/html.js          HTML-сторінки результату
+public/              RegisterForm.html, SearchForm.html
+openapi.yaml         документація для Swagger UI
+initdb.sql           створення таблиці inventory
+Dockerfile, compose.yaml, .env.sample
+collection.json      колекція Postman; postman/ — файли для тестів
+```
