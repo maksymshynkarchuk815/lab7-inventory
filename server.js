@@ -1,4 +1,4 @@
-// Сервіс інвентаризації: Express 5 + PostgreSQL + фото на диску
+// Сервіс інвентаризації: Express 5 + PostgreSQL + фото на диску + Swagger UI
 require('dotenv').config({ quiet: true }); // .env → process.env (у Docker змінні дає env_file)
 
 const fs = require('fs');
@@ -6,6 +6,8 @@ const path = require('path');
 const { Command } = require('commander');
 const express = require('express');
 const multer = require('multer');
+const YAML = require('yaml');
+const swaggerUi = require('swagger-ui-express');
 const db = require('./db');
 const formsRouter = require('./routes/forms');
 const inventoryRouter = require('./routes/inventory');
@@ -35,6 +37,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const photoDir = path.resolve(options.cache);
 fs.mkdirSync(photoDir, { recursive: true });
 
+// Документація читається з openapi.yaml під час запуску — у коді не дублюється
+const spec = YAML.parse(fs.readFileSync(path.join(__dirname, 'openapi.yaml'), 'utf8'));
+
 // ── 2. Застосунок і middleware ──
 const app = express();
 app.locals.photoDir = photoDir;
@@ -51,6 +56,7 @@ app.use(express.json());
 app.use(express.urlencoded());
 
 // ── 3. Маршрути ──
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
 app.use('/', formsRouter);
 app.use('/inventory', inventoryRouter);
 
