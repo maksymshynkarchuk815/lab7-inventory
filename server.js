@@ -8,6 +8,7 @@ const express = require('express');
 const multer = require('multer');
 const db = require('./db');
 const formsRouter = require('./routes/forms');
+const inventoryRouter = require('./routes/inventory');
 const { ApiError } = require('./lib/errors');
 const { errorPage } = require('./lib/html');
 const { MAX_PHOTO_SIZE } = require('./lib/photos');
@@ -51,6 +52,7 @@ app.use(express.urlencoded());
 
 // ── 3. Маршрути ──
 app.use('/', formsRouter);
+app.use('/inventory', inventoryRouter);
 
 // Шлях не існує взагалі → 404
 app.use((req, res) => {
