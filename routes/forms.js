@@ -1,10 +1,10 @@
-// Веб-форми: сторінки форм і реєстрація (POST /register).
+// Веб-форми: сторінки форм, реєстрація (POST /register) і пошук (GET /search).
 // Браузеру відповідаємо HTML-сторінкою, програмам (Postman, Swagger) — JSON.
 const path = require('path');
 const express = require('express');
 const items = require('../lib/items');
-const { allow } = require('../lib/errors');
-const { validateName, validateDescription, requireContentType } = require('../lib/validation');
+const { ApiError, allow } = require('../lib/errors');
+const { parseId, validateName, validateDescription, requireContentType } = require('../lib/validation');
 const { upload, savePhoto, deletePhoto } = require('../lib/photos');
 const { page, itemTable } = require('../lib/html');
 
@@ -64,5 +64,27 @@ router.route('/register')
     },
   )
   .all(htmlErrors, allow('POST'));
+
+// ── Пошук: форма методом GET, дані в рядку запиту (?id=5&includePhoto=on) ──
+router.route('/search')
+  .get(htmlErrors, async (req, res) => {
+    const id = parseId(req.query.id);
+    if (id === null) {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'Вкажіть ID — додатне ціле число');
+    }
+    // Вимкнений прапорець браузер не надсилає зовсім, тому перевіряємо лише наявність
+    const includePhoto = req.query.includePhoto !== undefined;
+
+    const row = await items.find(id);
+    if (!row) throw new ApiError(404, 'NOT_FOUND', `Речі з ID ${id} не існує`);
+
+    const item = items.toItem(row, { withPhoto: includePhoto });
+    if (wantsHtml(req)) {
+      res.type('html').send(page(`Річ № ${item.id}`, itemTable(item)));
+    } else {
+      res.json(item);
+    }
+  })
+  .all(htmlErrors, allow('GET'));
 
 module.exports = router;
