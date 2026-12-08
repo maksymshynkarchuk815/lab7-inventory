@@ -1,0 +1,47 @@
+services:
+  # Сервер Express.js у режимі розробки
+  server:
+    build: .
+    env_file: ./.env
+    # Значення ${...} Compose підставляє з .env, тож вони стають аргументами commander.
+    # nodemon --legacy-watch перевіряє файли опитуванням: події зміни файлів з Windows
+    # через прив'язаний том у контейнер не доходять.
+    # --inspect=0.0.0.0:9229 вмикає інспектор, доступний ззовні контейнера
+    command: >
+      npx nodemon --legacy-watch --inspect=0.0.0.0:9229 server.js
+      --host ${SERVER_HOST} --port ${SERVER_PORT} --cache ${PHOTO_DIR}
+    ports:
+      - ${SERVER_PORT}:${SERVER_PORT}     # сервіс — для браузера і Postman
+      - 127.0.0.1:9229:9229               # інспектор — лише з цього комп'ютера
+    volumes:
+      - ./:/usr/src/app                   # прив'язаний том: код з диска, nodemon бачить зміни
+      - /usr/src/app/node_modules         # node_modules лишаються з образу, а не з диска
+      - photos:${PHOTO_DIR}               # фото живуть у томі й переживають перезапуск
+    depends_on:
+      db:
+        condition: service_healthy        # стартуємо, коли база вже приймає з'єднання
+    restart: unless-stopped
+
+  # База даних PostgreSQL
+  db:
+    image: postgres:17
+    restart: always
+    user: postgres
+    environment:
+      - POSTGRES_USER=${DB_USER}
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+      - POSTGRES_DB=${DB_NAME}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./initdb.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    expose:
+      - 5432                              # лише для інших контейнерів
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  db-data:
+  photos:
