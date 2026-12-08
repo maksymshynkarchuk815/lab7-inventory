@@ -2,7 +2,7 @@
 const express = require('express');
 const items = require('../lib/items');
 const { ApiError, allow } = require('../lib/errors');
-const { idFromPath } = require('../lib/validation');
+const { idFromPath, validatePatch, requireContentType } = require('../lib/validation');
 
 const router = express.Router();
 
@@ -26,6 +26,15 @@ router.route('/:id')
     if (!row) throw notFound(id);
     res.json(items.toItem(row));
   })
-  .all(allow('GET'));
+  // Змінити назву та/або опис: JSON або application/x-www-form-urlencoded
+  .patch(async (req, res) => {
+    const id = idFromPath(req.params.id);
+    requireContentType(req, 'application/json', 'application/x-www-form-urlencoded');
+    const changes = validatePatch(req.body);
+    const row = await items.update(id, changes);
+    if (!row) throw notFound(id);
+    res.json(items.toItem(row));
+  })
+  .all(allow('GET', 'PATCH'));
 
 module.exports = router;
