@@ -5,8 +5,12 @@ const fs = require('fs');
 const path = require('path');
 const { Command } = require('commander');
 const express = require('express');
+const multer = require('multer');
 const db = require('./db');
+const formsRouter = require('./routes/forms');
 const { ApiError } = require('./lib/errors');
+const { errorPage } = require('./lib/html');
+const { MAX_PHOTO_SIZE } = require('./lib/photos');
 
 // ── 1. Аргументи командного рядка ──
 const program = new Command();
@@ -41,11 +45,12 @@ app.use((req, res, next) => {
   next();
 });
 
-// Розбір тіла: JSON і form-urlencoded
+// Розбір тіла: JSON і form-urlencoded. multipart/form-data розбирає multer у маршрутах
 app.use(express.json());
 app.use(express.urlencoded());
 
 // ── 3. Маршрути ──
+app.use('/', formsRouter);
 
 // Шлях не існує взагалі → 404
 app.use((req, res) => {
@@ -57,7 +62,14 @@ const DB_DOWN_CODES = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', '5
 
 function toApiError(err) {
   if (err instanceof ApiError) return err;
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return new ApiError(413, 'FILE_TOO_LARGE', `Фото більше за ${MAX_PHOTO_SIZE / 1024 / 1024} МБ`);
+    }
+    return new ApiError(400, 'VALIDATION_ERROR', `Помилка у файлі: очікується одне фото в полі photo (${err.code})`);
+  }
   if (err.type === 'entity.parse.failed') return new ApiError(400, 'INVALID_JSON', 'Тіло запиту — некоректний JSON');
+  if (err.code === 'ENOENT') return new ApiError(404, 'PHOTO_NOT_FOUND', 'Файл фото не знайдено на диску');
   if (err.status >= 400 && err.status < 500) return new ApiError(err.status, 'BAD_REQUEST', err.message);
   if (DB_DOWN_CODES.includes(err.code)) return new ApiError(503, 'DB_UNAVAILABLE', 'База даних недоступна');
   return null;
@@ -72,6 +84,9 @@ app.use((err, req, res, next) => {
     : { error: 'INTERNAL_ERROR', message: 'Внутрішня помилка сервера' };
 
   if (res.headersSent) return next(err);
+  if (req.htmlErrors && req.accepts(['json', 'html']) === 'html') {
+    return res.status(status).type('html').send(errorPage(status, body.message));
+  }
   res.status(status).json(body);
 });
 
